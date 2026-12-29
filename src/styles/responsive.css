@@ -251,6 +251,7 @@
 
 /* Discover & misc overflow guards */
 .discover-page,
+.discover-span-full,
 .post-page,
 .profile-page,
 .page-stack {

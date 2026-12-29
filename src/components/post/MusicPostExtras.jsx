@@ -131,7 +131,14 @@ function MusicPostExtras({ post, variant = "feed", showTitle = false, linkTitle 
       {/* Audio Player */}
       {previewUrl ? (
         <div className="music-post-player-card" style={{ margin: "1rem 0 0.6rem" }}>
-          <MusicAudioPlayer src={previewUrl} durationSeconds={duration} />
+          <MusicAudioPlayer
+            src={previewUrl}
+            durationSeconds={duration}
+            title={title}
+            artist={artist}
+            poster={poster}
+            href={buildTitleLink(post)}
+          />
         </div>
       ) : (
         <div style={{ marginTop: "0.75rem" }} />

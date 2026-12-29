@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
-import UserSearch from "../components/discover/UserSearch";
-import MediaSearch from "../components/discover/MediaSearch";
+import UnifiedSearch from "../components/discover/UnifiedSearch";
 import MagicSearch from "../components/discover/MagicSearch";
 import DiscoverTitleCard from "../components/discover/DiscoverTitleCard";
 import Badge from "../components/ui/Badge";
@@ -111,15 +110,14 @@ function DiscoverPage() {
   return (
     <div className="discover-page">
 
-      {/* ✨ AI MAGIC SEARCH ✨ */}
+      {/* ✨ UNIFIED SEARCH ✨ */}
       <div className="discover-span-full">
-        <MagicSearch />
+        <UnifiedSearch />
       </div>
 
-      {/* ✨ SEARCH ROW ✨ */}
-      <div className="discover-grid-2" style={{ marginBottom: "2rem" }}>
-        <MediaSearch />
-        <UserSearch />
+      {/* ✨ AI MAGIC SEARCH ✨ */}
+      <div className="discover-span-full" style={{ marginBottom: "2rem" }}>
+        <MagicSearch />
       </div>
 
       {/* ── REELS BANNER ── */}

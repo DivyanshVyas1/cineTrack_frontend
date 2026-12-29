@@ -9,6 +9,7 @@ import TrailerModal from "../components/title/TrailerModal";
 import WatchProviders from "../components/title/WatchProviders";
 import CastRow from "../components/title/CastRow";
 import SimilarTitles from "../components/title/SimilarTitles";
+import RelatedSongs from "../components/title/RelatedSongs";
 import { useAuth } from "../services/useAuth";
 import { getRateHeading, getMediaLabel } from "../utils/mediaLabels";
 import { fetchTitleDetail } from "../services/titleService";
@@ -146,19 +147,45 @@ function TitleDetailsPage() {
 
             {/* Music player */}
             {isMusic && (
-              <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginTop: "1rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginTop: "1rem", flexWrap: "wrap" }}>
                 {previewUrl && (
-                  <div className="title-page-player" style={{ flexGrow: 1, margin: 0 }}>
-                    <MusicAudioPlayer src={previewUrl} durationSeconds={info.duration} />
+                  <div className="title-page-player" style={{ flex: "1 1 200px", minWidth: 0, margin: 0 }}>
+                    <MusicAudioPlayer
+                      src={previewUrl}
+                      durationSeconds={info.duration}
+                      title={info.title}
+                      artist={info.artistName}
+                      poster={info.poster}
+                      href={window.location.pathname + window.location.search}
+                    />
                   </div>
                 )}
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
                 <a
                   href={`https://open.spotify.com/search/${encodeURIComponent(`${info.title || ""} ${info.artistName || ""}`.trim())}`}
                   target="_blank" rel="noopener noreferrer"
                   className="tdp-spotify-btn"
+                  title="Open on Spotify"
+                  aria-label="Open on Spotify"
                 >
                   <img src="/spotify.png" alt="Spotify" style={{ width: "22px", height: "22px", objectFit: "contain" }} />
                 </a>
+                <a
+                  href={
+                    videoId
+                      ? `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`
+                      : `https://music.youtube.com/search?q=${encodeURIComponent(`${info.title || ""} ${info.artistName || ""}`.trim())}`
+                  }
+                  target="_blank" rel="noopener noreferrer"
+                  className="tdp-ytmusic-btn"
+                  title="Open on YouTube Music"
+                  aria-label="Open on YouTube Music"
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="#FF0000" aria-hidden="true">
+                    <path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L16.2 12l-6.516 3.54z"/>
+                  </svg>
+                </a>
+                </div>
               </div>
             )}
           </div>
@@ -191,7 +218,37 @@ function TitleDetailsPage() {
           <div style={{ flex: 1 }} />
 
           {/* Buttons side by side */}
-          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+            {!isMusic && (() => {
+              const directStream =
+                info.watchProviders?.find((p) => p.webUrl && (p.type === "free" || p.type === "stream") && p.region === "IN") ||
+                info.watchProviders?.find((p) => p.webUrl && (p.type === "free" || p.type === "stream")) ||
+                info.watchProviders?.find((p) => p.webUrl);
+              if (!directStream) return null;
+              return (
+                <a
+                  href={directStream.webUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary"
+                  style={{
+                    borderRadius: "100px",
+                    fontSize: "0.8rem",
+                    padding: "0.5rem 1.05rem",
+                    flexShrink: 0,
+                    textDecoration: "none",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                  }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  Watch on {directStream.name}
+                </a>
+              );
+            })()}
             {isAuthenticated && !hasUserReview && (
               <button
                 onClick={handleWatchlist}
@@ -268,6 +325,15 @@ function TitleDetailsPage() {
         {/* You Might Also Like */}
         {!isMusic && info.recommendations?.length > 0 && (
           <SimilarTitles recommendations={info.recommendations} />
+        )}
+
+        {/* Related Songs */}
+        {isMusic && (
+          <RelatedSongs
+            videoId={videoId}
+            title={info.title}
+            artist={info.artistName}
+          />
         )}
       </div>
     </div>

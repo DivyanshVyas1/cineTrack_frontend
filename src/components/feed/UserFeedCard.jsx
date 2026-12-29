@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import FollowButton from "../social/FollowButton";
 import Avatar from "../ui/Avatar";
 import { getGenreColor } from "../../utils/colors";
+import { extractVideoId, useMusicPlayer } from "../../app/providers/MusicPlayerProvider";
 
 function RatingBadge({ rating }) {
   if (rating == null) return null;
@@ -33,17 +34,47 @@ function RatingBadge({ rating }) {
 
 function PosterCard({ post }) {
   const [hovered, setHovered] = useState(false);
+  const { playTrack, isTrackPlaying, isTrackBuffering } = useMusicPlayer();
+
+  const isMusic = post.type === "music";
+  const videoId = isMusic
+    ? extractVideoId(post.youtubeVideoId || post.previewUrl || post.externalId)
+    : "";
+  const isPlaying = isMusic && isTrackPlaying(videoId);
+  const isBuffering = isMusic && isTrackBuffering(videoId);
+  const href = buildTitleLink(post);
+
+  const handlePlay = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTrack({
+      videoId,
+      title: post.title,
+      artist: post.artistName || "",
+      poster: post.poster || "",
+      href,
+      durationSeconds: Number(post.duration) || 0,
+    });
+  };
 
   return (
     <motion.div
       whileHover={{ y: -3, scale: 1.02 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      style={{ scrollSnapAlign: "start", position: "relative", borderRadius: "10px", overflow: "hidden", minWidth: 0 }}
+      style={{
+        scrollSnapAlign: "start",
+        position: "relative",
+        borderRadius: "10px",
+        overflow: "hidden",
+        minWidth: 0,
+        boxShadow: isPlaying ? "0 0 0 2px #ff2a85, 0 8px 22px rgba(255,42,133,0.35)" : "none",
+        transition: "box-shadow 0.2s ease",
+      }}
       onHoverStart={() => setHovered(true)}
       onHoverEnd={() => setHovered(false)}
     >
       <Link
-        to={buildTitleLink(post)}
+        to={href}
         style={{ display: "block", width: "100%", textDecoration: "none", position: "relative" }}
       >
         <img
@@ -78,6 +109,68 @@ function PosterCard({ post }) {
 
         <RatingBadge rating={post.rating} />
       </Link>
+
+      {/* Play / Pause button for music posts */}
+      {isMusic && videoId && (
+        <button
+          type="button"
+          onClick={handlePlay}
+          aria-label={isPlaying ? `Pause ${post.title}` : `Play ${post.title}`}
+          title={isPlaying ? "Pause" : "Play"}
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: "38px",
+            height: "38px",
+            borderRadius: "50%",
+            border: isPlaying
+              ? "1px solid rgba(255,255,255,0.45)"
+              : "1px solid rgba(255,255,255,0.28)",
+            background: isPlaying ? "#ff2a85" : "rgba(0,0,0,0.68)",
+            backdropFilter: "blur(6px)",
+            color: "#fff",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            padding: 0,
+            zIndex: 3,
+            boxShadow: isPlaying
+              ? "0 6px 18px rgba(255,42,133,0.55)"
+              : "0 4px 14px rgba(0,0,0,0.5)",
+            transition: "transform 0.15s ease, background 0.15s ease",
+          }}
+          onMouseEnter={e => { e.currentTarget.style.transform = "translate(-50%, -50%) scale(1.1)"; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = "translate(-50%, -50%) scale(1)"; }}
+        >
+          {isPlaying && isBuffering ? (
+            <motion.svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              animate={{ rotate: 360 }}
+              transition={{ repeat: Infinity, duration: 0.85, ease: "linear" }}
+            >
+              <path d="M12 3a9 9 0 1 0 9 9" />
+            </motion.svg>
+          ) : isPlaying ? (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ marginLeft: "2px" }}>
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+          )}
+        </button>
+      )}
     </motion.div>
   );
 }

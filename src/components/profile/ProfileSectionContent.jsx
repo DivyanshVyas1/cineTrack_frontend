@@ -4,7 +4,6 @@ import { profileListItemVariants, profilePanelTransition } from "../../utils/mot
 import { buildTitleLink } from "../../utils/titleLink";
 import GenreBreakdown from "./GenreBreakdown";
 import PostCard from "./PostCard";
-import FeedPost from "../feed/FeedPost";
 
 function AnimatedItem({ children, index = 0 }) {
   return (
@@ -79,14 +78,10 @@ function ProfileSectionContent({ data, section, tab, isOwner, profileUser, onRef
             )}
           </p>
         ) : (
-          <div className={tab === "music" ? "profile-posts-column" : "profile-posts-grid"} style={tab === "music" ? { display: "flex", flexDirection: "column", gap: "1.5rem", marginTop: "1.5rem" } : {}}>
+          <div className="profile-posts-grid">
             {items.map((entry, i) => (
               <AnimatedItem key={entry._id} index={i}>
-                {tab === "music" ? (
-                  <FeedPost post={{...entry, user: entry.user || profileUser, isOwnPost: isOwner, isFollowing: !isOwner && isFollowing}} onChanged={onRefresh} />
-                ) : (
-                  <PostCard post={entry} hideActions={true} isWatchlist={true} />
-                )}
+                <PostCard post={entry} hideActions={true} isWatchlist={true} />
               </AnimatedItem>
             ))}
           </div>
@@ -106,14 +101,10 @@ function ProfileSectionContent({ data, section, tab, isOwner, profileUser, onRef
               : "No favourites in this category."}
           </p>
         ) : (
-          <div className={tab === "music" ? "profile-posts-column" : "profile-posts-grid"} style={tab === "music" ? { display: "flex", flexDirection: "column", gap: "1.5rem", marginTop: "1.5rem" } : {}}>
+          <div className="profile-posts-grid">
             {listItems.map((entry, i) => (
               <AnimatedItem key={entry._id} index={i}>
-                {tab === "music" ? (
-                  <FeedPost post={{...entry, user: entry.user || profileUser, isOwnPost: isOwner, isFollowing: !isOwner && isFollowing}} onChanged={onRefresh} />
-                ) : (
-                  <PostCard post={entry} canEdit={isOwner} onChanged={onRefresh} />
-                )}
+                <PostCard post={entry} canEdit={isOwner} onChanged={onRefresh} />
               </AnimatedItem>
             ))}
           </div>
@@ -138,14 +129,10 @@ function ProfileSectionContent({ data, section, tab, isOwner, profileUser, onRef
           )}
         </p>
       ) : (
-        <div className={tab === "music" ? "profile-posts-column" : "profile-posts-grid"} style={tab === "music" ? { display: "flex", flexDirection: "column", gap: "1.5rem", marginTop: "1.5rem" } : {}}>
+        <div className="profile-posts-grid">
           {posts.map((p, i) => (
             <AnimatedItem key={p._id} index={i}>
-              {tab === "music" ? (
-                <FeedPost post={{...p, user: p.user || profileUser, isOwnPost: isOwner, isFollowing: !isOwner && isFollowing}} onChanged={onRefresh} />
-              ) : (
-                <PostCard post={p} canEdit={isOwner} onChanged={onRefresh} />
-              )}
+              <PostCard post={p} canEdit={isOwner} onChanged={onRefresh} />
             </AnimatedItem>
           ))}
         </div>
