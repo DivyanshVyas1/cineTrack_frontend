@@ -10,7 +10,7 @@
 .composer-search-wrap {
   position: relative;
 }
-.feed-composer input:not([type="checkbox"]):not([type="radio"]),
+.feed-composer input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 .feed-composer textarea,
 .feed-composer select {
   width: 100%;
@@ -19,18 +19,23 @@
   background: #0b1324;
   color: var(--text-primary);
   padding: 0.65rem 0.8rem;
+  font-size: 16px; /* prevents iOS auto-zoom on focus */
 }
 .composer-suggestions {
   position: absolute;
-  z-index: 10;
+  z-index: 50;
   width: 100%;
+  max-height: 280px;
   margin: 0.25rem 0 0;
   padding: 0;
   list-style: none;
   background: #0f172a;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0.75rem;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
 }
 .composer-suggestions button {
   width: 100%;
@@ -40,6 +45,7 @@
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
+  touch-action: manipulation;
 }
 .composer-suggestions button:hover {
   background: rgba(255, 77, 157, 0.15);
@@ -2239,7 +2245,7 @@
   min-width: 0;
 }
 .post-form-cell:focus-within {
-  z-index: 5;
+  z-index: 30;
 }
 @media (max-width: 900px) {
   .post-forms-grid {

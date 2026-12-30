@@ -158,7 +158,56 @@
 }
 
 .post-form-cell:focus-within {
-  z-index: 5;
+  z-index: 30;
+}
+
+/* Post page mobile glitches */
+.post-page > *,
+.feed-composer,
+.title-search-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .feed-composer {
+    padding: 1rem;
+  }
+
+  .composer-suggestions {
+    max-height: 240px;
+  }
+
+  .title-search-preview {
+    gap: 0.65rem;
+    padding: 0.65rem;
+  }
+
+  .preview-poster {
+    width: 52px;
+    height: 78px;
+  }
+
+  .preview-details {
+    padding-right: 0 !important;
+    word-break: break-word;
+  }
+
+  .preview-clear {
+    position: static !important;
+    align-self: flex-start;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .rating-slider-compact .rating-slider-track-wrap {
+    max-width: none;
+  }
+
+  .rating-slider-input {
+    touch-action: pan-y;
+    height: 36px;
+  }
 }
 
 /* Profile page */

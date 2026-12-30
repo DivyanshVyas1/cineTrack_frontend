@@ -96,7 +96,11 @@ function TitleSearchField({ mediaType, onSelect, disabled, required = true, clas
           <ul className="composer-suggestions media-suggestions">
             {suggestions.map((item) => (
               <li key={`${item.source}-${item.externalId}`}>
-                <button type="button" onClick={() => pick(item)}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(item)}
+                >
                   {item.poster ? (
                     <img src={item.poster} alt="" className="suggestion-poster" />
                   ) : (
@@ -122,13 +126,10 @@ function TitleSearchField({ mediaType, onSelect, disabled, required = true, clas
 
       {selected ? (
         <div className="title-search-preview glass-card">
-          <button type="button" className="preview-clear btn-ghost" onClick={clear}>
-            Change
-          </button>
           {selected.poster ? (
             <img src={selected.poster} alt={selected.title} className="preview-poster" />
           ) : null}
-          <div className="preview-details" style={{ paddingRight: "60px" }}>
+          <div className="preview-details">
             <strong>{selected.title}</strong>
             {isMusic && (selected.artistName || selected.artist) ? (
               <p>
@@ -165,6 +166,9 @@ function TitleSearchField({ mediaType, onSelect, disabled, required = true, clas
               </div>
             ) : null}
           </div>
+          <button type="button" className="preview-clear btn-ghost" onClick={clear}>
+            Change
+          </button>
         </div>
       ) : null}
     </div>

@@ -53,7 +53,6 @@ function ProfileAddForm({
     rating: Number(r),
     note: n,
     isSpoiler: isMusic ? false : s,
-    visibility: "public",
   });
 
   const submit = async (e) => {
@@ -163,14 +162,16 @@ function ProfileAddForm({
                 <div
                   key={idx}
                   className="composer-selected"
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem", minWidth: 0 }}
                 >
-                  <span>{itemObj.selection.title} {!isWatchlist && mode === "log" ? `(★ ${itemObj.rating})` : ""}</span>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {itemObj.selection.title} {!isWatchlist && mode === "log" ? `(★ ${itemObj.rating})` : ""}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setAddedItems((prev) => prev.filter((_, i) => i !== idx))}
                     className="btn-ghost"
-                    style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem" }}
+                    style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem", flexShrink: 0 }}
                   >
                     Remove
                   </button>
@@ -218,12 +219,12 @@ function ProfileAddForm({
         </>
       ) : null}
 
-      <div style={{ display: "flex", gap: "1rem" }}>
+      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
         {selection && !existingMovie && (
           <button
             type="button"
             className="btn-ghost"
-            style={{ flex: 1 }}
+            style={{ flex: "1 1 150px" }}
             onClick={() => {
               setAddedItems((prev) => [...prev, { selection, rating, note, isSpoiler, markFavorite }]);
               setSelection(null);
@@ -240,7 +241,7 @@ function ProfileAddForm({
         <button
           type="submit"
           className="btn-primary"
-          style={{ flex: 1 }}
+          style={{ flex: "1 1 150px" }}
           disabled={submitting || (!existingMovie && !selection && addedItems.length === 0)}
         >
           {submitting ? "Saving..." : isWatchlist ? "Add to watchlist" : "Publish post"}
