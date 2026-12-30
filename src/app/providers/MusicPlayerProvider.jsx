@@ -18,18 +18,40 @@ import {
 
 const MusicPlayerContext = createContext(null);
 
+const isMobileBrowser = () => {
+  if (typeof window === "undefined") return false;
+  const coarse = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  return Boolean(coarse || mobileUA);
+};
+
+// Keep non-zero dimensions (200x200) inside viewport so iOS Safari / Android Chrome
+// actually decode and play YouTube iframe audio without throttling it.
+const ACTIVE_PLAYER_OPTS = {
+  height: "200",
+  width: "200",
+  playerVars: {
+    autoplay: 1,
+    controls: 0,
+    playsinline: 1,
+    rel: 0,
+  },
+};
+
 const PRELOAD_PLAYER_OPTS = {
-  height: "0",
-  width: "0",
+  height: "200",
+  width: "200",
   playerVars: {
     autoplay: 0,
     controls: 0,
     playsinline: 1,
+    rel: 0,
   },
 };
 
 const PreloadedYouTubePlayer = memo(function PreloadedYouTubePlayer({
   videoId,
+  opts,
   onReady,
   onStateChange,
   onError,
@@ -37,7 +59,7 @@ const PreloadedYouTubePlayer = memo(function PreloadedYouTubePlayer({
   return (
     <YouTube
       videoId={videoId}
-      opts={PRELOAD_PLAYER_OPTS}
+      opts={opts}
       onReady={(e) => onReady(videoId, e)}
       onStateChange={(e) => onStateChange(videoId, e)}
       onError={() => onError(videoId)}
@@ -53,11 +75,18 @@ export function extractVideoId(src) {
 }
 
 export function MusicPlayerProvider({ children }) {
+  const isMobileRef = useRef(isMobileBrowser());
+  const isMobile = isMobileRef.current;
+
   const [currentTrack, setCurrentTrack] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+
+  // For mobile single reusable iframe: keep initial videoId stable so switching
+  // songs calls player.loadVideoById() synchronously inside the tap handler.
+  const [mobileMountVideoId, setMobileMountVideoId] = useState(null);
 
   // Queue & suggestions
   const [upNext, setUpNext] = useState([]);
@@ -74,13 +103,17 @@ export function MusicPlayerProvider({ children }) {
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState("upnext");
 
-  // Multi-iframe preload pool: videoId -> YT.Player instance
+  // Single reusable player ref for mobile
+  const mobilePlayerRef = useRef(null);
+
+  // Desktop multi-iframe preload pool: videoId -> YT.Player instance
   const playersMapRef = useRef(new Map());
   const warmingIdsRef = useRef(new Set());
   const warmedIdsRef = useRef(new Set());
   const lastActiveIdRef = useRef(null);
 
   const pollRef = useRef(null);
+  const bufferWatchdogRef = useRef(null);
   const isPlayingRef = useRef(false);
   const currentTrackRef = useRef(null);
   const currentTimeRef = useRef(0);
@@ -109,10 +142,44 @@ export function MusicPlayerProvider({ children }) {
   }, [history]);
 
   const getActivePlayer = useCallback(() => {
+    if (isMobileRef.current) return mobilePlayerRef.current;
     const id = currentTrackRef.current?.videoId;
     if (!id) return null;
     return playersMapRef.current.get(id) || null;
   }, []);
+
+  const clearWatchdog = useCallback(() => {
+    if (bufferWatchdogRef.current) {
+      clearTimeout(bufferWatchdogRef.current);
+      bufferWatchdogRef.current = null;
+    }
+  }, []);
+
+  // Prevent infinite loading spinner if mobile OS blocks initial async autoplay
+  useEffect(() => {
+    clearWatchdog();
+    if (!isPlaying || !isBuffering || !currentTrack?.videoId) return undefined;
+
+    bufferWatchdogRef.current = setTimeout(() => {
+      const player = getActivePlayer();
+      let state = -1;
+      try {
+        state = player?.getPlayerState?.();
+      } catch {
+        state = -1;
+      }
+      // If still unstarted (-1), cued (5), or paused (2), autoplay was likely blocked.
+      // Reset to paused so a single direct tap starts playback cleanly.
+      if (state === -1 || state === 5 || state === 2 || state == null) {
+        setIsBuffering(false);
+        setIsPlaying(false);
+      } else if (state === 1) {
+        setIsBuffering(false);
+      }
+    }, 6500);
+
+    return clearWatchdog;
+  }, [isPlaying, isBuffering, currentTrack?.videoId, getActivePlayer, clearWatchdog]);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -150,9 +217,9 @@ export function MusicPlayerProvider({ children }) {
     return stopPolling;
   }, [isPlaying, currentTrack, startPolling, stopPolling]);
 
-  // Compute the active preload window: current + next 2 + prev 2
+  // Desktop preload window: current + next 2 + prev 2
   const poolVideoIds = useMemo(() => {
-    if (!currentTrack?.videoId) return [];
+    if (isMobile || !currentTrack?.videoId) return [];
     const ids = new Set();
     ids.add(currentTrack.videoId);
     for (const t of upNext.slice(0, 2)) {
@@ -164,10 +231,11 @@ export function MusicPlayerProvider({ children }) {
       if (id) ids.add(id);
     }
     return Array.from(ids);
-  }, [currentTrack?.videoId, upNext, history]);
+  }, [isMobile, currentTrack?.videoId, upNext, history]);
 
-  // Remove stale player refs when they leave the preload window
+  // Remove stale desktop player refs when they leave the preload window
   useEffect(() => {
+    if (isMobile) return;
     const allowed = new Set(poolVideoIds);
     for (const [id] of playersMapRef.current) {
       if (!allowed.has(id)) {
@@ -176,17 +244,17 @@ export function MusicPlayerProvider({ children }) {
         warmedIdsRef.current.delete(id);
       }
     }
-  }, [poolVideoIds]);
+  }, [isMobile, poolVideoIds]);
 
-  // Pause/mute all background players & immediately start active preloaded player on switch
+  // Desktop: silence background players & start active preloaded player on switch
   useEffect(() => {
+    if (isMobile) return;
     const activeId = currentTrack?.videoId || null;
     if (!activeId) {
       lastActiveIdRef.current = null;
       return;
     }
 
-    // Silence every non-active iframe in the pool
     for (const [id, player] of playersMapRef.current) {
       if (id !== activeId && !warmingIdsRef.current.has(id)) {
         try {
@@ -200,10 +268,8 @@ export function MusicPlayerProvider({ children }) {
 
     const isNewSwitch = lastActiveIdRef.current !== activeId;
     lastActiveIdRef.current = activeId;
-
     if (!isNewSwitch) return;
 
-    // Cancel any ongoing silent warm-up for the newly selected track
     warmingIdsRef.current.delete(activeId);
 
     const activePlayer = playersMapRef.current.get(activeId);
@@ -221,7 +287,7 @@ export function MusicPlayerProvider({ children }) {
     } catch {
       // will settle in onStateChange
     }
-  }, [currentTrack?.videoId]);
+  }, [isMobile, currentTrack?.videoId]);
 
   const prefetchUpNextQuietly = useCallback(async (videoId) => {
     if (!videoId || upNextCacheRef.current.has(videoId)) return;
@@ -379,7 +445,27 @@ export function MusicPlayerProvider({ children }) {
         setUpNext(cachedNext || []);
       }
 
-      const isPreloaded = playersMapRef.current.has(videoId);
+      let isPreloaded = false;
+
+      if (isMobileRef.current) {
+        // Reuse existing YouTube player synchronously inside the user tap gesture!
+        const player = mobilePlayerRef.current;
+        if (player && typeof player.loadVideoById === "function") {
+          try {
+            player.unMute?.();
+            player.setVolume?.(100);
+            player.loadVideoById(videoId);
+          } catch {
+            // fallback remount
+            setMobileMountVideoId(videoId);
+          }
+        } else {
+          setMobileMountVideoId(videoId);
+        }
+      } else {
+        isPreloaded = playersMapRef.current.has(videoId);
+      }
+
       setCurrentTrack({
         videoId,
         title: track.title || "Unknown Track",
@@ -391,7 +477,7 @@ export function MusicPlayerProvider({ children }) {
       setCurrentTime(0);
       setDuration(Number(track.durationSeconds) || 0);
       setIsPlaying(true);
-      setIsBuffering(!isPreloaded || !warmedIdsRef.current.has(videoId));
+      setIsBuffering(isMobileRef.current ? true : !isPreloaded || !warmedIdsRef.current.has(videoId));
     },
     []
   );
@@ -471,6 +557,16 @@ export function MusicPlayerProvider({ children }) {
 
   const closePlayer = useCallback(() => {
     stopPolling();
+    clearWatchdog();
+
+    try {
+      mobilePlayerRef.current?.stopVideo?.();
+    } catch {
+      // ignore
+    }
+    mobilePlayerRef.current = null;
+    setMobileMountVideoId(null);
+
     for (const [, player] of playersMapRef.current) {
       try {
         player?.stopVideo?.();
@@ -493,7 +589,7 @@ export function MusicPlayerProvider({ children }) {
     setLyrics(null);
     setHistory([]);
     setExpanded(false);
-  }, [stopPolling]);
+  }, [stopPolling, clearWatchdog]);
 
   const openExpanded = useCallback((tab) => {
     if (tab) setActiveTab(tab);
@@ -541,6 +637,73 @@ export function MusicPlayerProvider({ children }) {
     }
   }, [currentTrack, togglePlay, playNext, playPrevious]);
 
+  // Mobile single-player handlers
+  const handleMobileReady = useCallback((event) => {
+    const player = event.target;
+    mobilePlayerRef.current = player;
+    const targetId = currentTrackRef.current?.videoId;
+    try {
+      player.unMute?.();
+      player.setVolume?.(100);
+      if (isPlayingRef.current) {
+        if (targetId && typeof player.getVideoData === "function") {
+          const loadedId = player.getVideoData()?.video_id;
+          if (loadedId && loadedId !== targetId) {
+            player.loadVideoById(targetId);
+            return;
+          }
+        }
+        player.playVideo?.();
+      }
+    } catch {
+      // watchdog handles blocked autoplay gracefully
+    }
+  }, []);
+
+  const handleMobileStateChange = useCallback(
+    (event) => {
+      // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
+      if (event.data === 1) {
+        clearWatchdog();
+        setIsPlaying(true);
+        setIsBuffering(false);
+        try {
+          event.target.unMute?.();
+          event.target.setVolume?.(100);
+          const dur = event.target.getDuration?.();
+          if (typeof dur === "number" && dur > 0) setDuration(dur);
+        } catch {
+          // ignore
+        }
+      } else if (event.data === 3) {
+        setIsBuffering(true);
+      } else if (event.data === 2) {
+        clearWatchdog();
+        setIsPlaying(false);
+        setIsBuffering(false);
+      } else if (event.data === 5) {
+        setIsBuffering(false);
+      } else if (event.data === 0) {
+        clearWatchdog();
+        const advanced = playNext();
+        if (!advanced) {
+          setIsPlaying(false);
+          setIsBuffering(false);
+          setCurrentTime(0);
+        }
+      }
+    },
+    [clearWatchdog, playNext]
+  );
+
+  const handleMobileError = useCallback(() => {
+    clearWatchdog();
+    setIsPlaying(false);
+    setIsBuffering(false);
+    toast.error("Couldn't play this track");
+  }, [clearWatchdog]);
+
+  // Desktop preload-pool handlers
   const handlePlayerReady = useCallback((videoId, event) => {
     const player = event.target;
     playersMapRef.current.set(videoId, player);
@@ -564,7 +727,7 @@ export function MusicPlayerProvider({ children }) {
       return;
     }
 
-    // Background preload: silently warm up the audio buffer once, then pause at 0:00
+    // Background preload on desktop: silent warm-up once, then pause at 0:00
     if (!warmedIdsRef.current.has(videoId) && !warmingIdsRef.current.has(videoId)) {
       warmingIdsRef.current.add(videoId);
       try {
@@ -588,7 +751,6 @@ export function MusicPlayerProvider({ children }) {
       const isActive = currentTrackRef.current?.videoId === videoId;
 
       if (!isActive) {
-        // Finish silent warm-up immediately once the opening audio chunk begins playing
         if (warmingIdsRef.current.has(videoId)) {
           if (event.data === 1) {
             warmingIdsRef.current.delete(videoId);
@@ -604,7 +766,6 @@ export function MusicPlayerProvider({ children }) {
           return;
         }
 
-        // Guard: keep non-active iframes strictly paused & silent
         if (event.data === 1) {
           try {
             event.target.mute?.();
@@ -616,9 +777,8 @@ export function MusicPlayerProvider({ children }) {
         return;
       }
 
-      // Active track state handling
-      // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
       if (event.data === 1) {
+        clearWatchdog();
         warmingIdsRef.current.delete(videoId);
         warmedIdsRef.current.add(videoId);
         setIsPlaying(true);
@@ -634,9 +794,13 @@ export function MusicPlayerProvider({ children }) {
       } else if (event.data === 3) {
         setIsBuffering(true);
       } else if (event.data === 2) {
+        clearWatchdog();
         setIsPlaying(false);
         setIsBuffering(false);
+      } else if (event.data === 5) {
+        setIsBuffering(false);
       } else if (event.data === 0) {
+        clearWatchdog();
         const advanced = playNext();
         if (!advanced) {
           setIsPlaying(false);
@@ -645,19 +809,20 @@ export function MusicPlayerProvider({ children }) {
         }
       }
     },
-    [playNext]
+    [clearWatchdog, playNext]
   );
 
-  const handlePlayerError = useCallback((videoId) => {
-    warmingIdsRef.current.delete(videoId);
-    if (currentTrackRef.current?.videoId !== videoId) {
-      // Silently ignore preload errors for tracks not currently playing
-      return;
-    }
-    setIsPlaying(false);
-    setIsBuffering(false);
-    toast.error("Couldn't play this track");
-  }, []);
+  const handlePlayerError = useCallback(
+    (videoId) => {
+      warmingIdsRef.current.delete(videoId);
+      if (currentTrackRef.current?.videoId !== videoId) return;
+      clearWatchdog();
+      setIsPlaying(false);
+      setIsBuffering(false);
+      toast.error("Couldn't play this track");
+    },
+    [clearWatchdog]
+  );
 
   const isTrackActive = useCallback(
     (videoId) => Boolean(videoId && currentTrack?.videoId === extractVideoId(videoId)),
@@ -739,30 +904,46 @@ export function MusicPlayerProvider({ children }) {
     ]
   );
 
+  const shouldRenderContainer = isMobile ? Boolean(mobileMountVideoId) : poolVideoIds.length > 0;
+
   return (
     <MusicPlayerContext.Provider value={value}>
       {children}
-      {poolVideoIds.length > 0 && (
+      {shouldRenderContainer && (
         <div
           style={{
             position: "fixed",
-            width: 0,
-            height: 0,
+            bottom: 0,
+            right: 0,
+            width: "200px",
+            height: "200px",
             overflow: "hidden",
-            opacity: 0,
+            opacity: 0.001,
             pointerEvents: "none",
+            zIndex: -1,
           }}
           aria-hidden="true"
         >
-          {poolVideoIds.map((vid) => (
-            <PreloadedYouTubePlayer
-              key={vid}
-              videoId={vid}
-              onReady={handlePlayerReady}
-              onStateChange={handlePlayerStateChange}
-              onError={handlePlayerError}
+          {isMobile ? (
+            <YouTube
+              videoId={mobileMountVideoId}
+              opts={ACTIVE_PLAYER_OPTS}
+              onReady={handleMobileReady}
+              onStateChange={handleMobileStateChange}
+              onError={handleMobileError}
             />
-          ))}
+          ) : (
+            poolVideoIds.map((vid) => (
+              <PreloadedYouTubePlayer
+                key={vid}
+                videoId={vid}
+                opts={PRELOAD_PLAYER_OPTS}
+                onReady={handlePlayerReady}
+                onStateChange={handlePlayerStateChange}
+                onError={handlePlayerError}
+              />
+            ))
+          )}
         </div>
       )}
     </MusicPlayerContext.Provider>
